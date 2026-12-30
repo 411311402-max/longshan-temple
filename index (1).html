@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}*{box-sizing:border-box}</style>
+<title>艋舺青草巷散步地圖</title>
+<meta name="claude:search" content="以萬華龍山寺旁青草巷為中心的散步導覽。列出六個景點的距離與方位、可旋轉的指南針、故事介紹、Google 地圖步行路線，並有中文、英文、越南語語音導覽。暖色系，手機可用。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif:wght@700;900&family=Noto+Serif+TC:wght@700;900&display=swap">
+<style>
+/* layout: top index of spots, scaled compass, then one story block per spot */
+:root{--bg:#fbe6c4;--card:#fff6e3;--fg:#3b1a0c;--muted:#7d4a2b;--brick:#a3301a;--amber:#e8940f;--line:#e5bd85;--on:#fff6e3;
+--disp:"Noto Serif","Noto Serif TC",serif;--body:"Noto Sans","Noto Sans TC",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#241009;--card:#35180d;--fg:#fce7c6;--muted:#d9a97a;--brick:#ff8a5c;--amber:#ffb53d;--line:#6a3a20;--on:#2a1008;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#241009;--card:#35180d;--fg:#fce7c6;--muted:#d9a97a;--brick:#ff8a5c;--amber:#ffb53d;--line:#6a3a20;--on:#2a1008;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.75 var(--body)}
+.wrap{max-width:860px;margin:auto;padding-block:16px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--disp);line-height:1.35;margin:0;text-wrap:balance}
+h1{font-size:clamp(1.8rem,7vw,3rem);color:var(--brick)}
+h2{font-size:1.4rem;margin:40px 0 12px}
+h3{font-size:1.25rem}
+p{margin:8px 0}
+.langs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+button,.btn{font:500 .95rem var(--body);border:2px solid var(--brick);border-radius:999px;padding:8px 16px;background:transparent;color:var(--brick);cursor:pointer;text-decoration:none;display:inline-block}
+button[aria-pressed="true"],.btn.solid{background:var(--brick);color:var(--on)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.index{list-style:none;padding:0;margin:14px 0 0;border-top:3px solid var(--brick)}
+.index a{display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.n{width:1.8em;height:1.8em;border-radius:50%;background:var(--amber);color:#2a1008;display:grid;place-items:center;font-weight:700}
+.index b{font-family:var(--disp)}
+.dist{text-align:right;font-variant-numeric:tabular-nums;line-height:1.4}
+.dist small,.meta{color:var(--muted);font-size:.85rem}
+.dist small{display:block}
+.note{color:var(--muted);font-size:.85rem}
+svg{display:block;width:100%;max-width:420px;margin:auto}
+#facing{text-align:center;font-weight:700;margin:0 0 8px;min-height:3.5em;white-space:pre-line;font-variant-numeric:tabular-nums}
+.center{justify-content:center}
+.turn{display:block;max-width:420px;margin:12px auto 0;text-align:center;font-size:.9rem}
+.turn input{display:block;width:100%;accent-color:var(--brick);min-height:36px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:14px;scroll-margin-top:12px}
+article.hub{border:2px solid var(--amber)}
+article h3{display:flex;gap:10px;align-items:center}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#status{position:fixed;left:0;right:0;bottom:0;background:var(--brick);color:var(--on);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));text-align:center}
+</style>
+<div class="wrap">
+<nav class="langs" aria-label="Language">
+<button data-l="zh">中文</button><button data-l="en">English</button><button data-l="vi">Tiếng Việt</button>
+</nav>
+<h1 id="title"></h1>
+<p id="lead"></p>
+<ol class="index" id="index"></ol>
+<p class="note" id="distnote"></p>
+<div id="hub"></div>
+<h2 id="h-map"></h2>
+<p id="facing" aria-live="polite"></p>
+<svg id="compass" viewBox="-200 -212 400 412" role="img"></svg>
+<div class="actions center"><button id="sensor"></button></div>
+<label class="turn"><span id="turnlabel"></span><input type="range" id="turn" min="0" max="359" value="0"></label>
+<p class="note" id="compassnote"></p>
+<h2 id="h-story"></h2>
+<div id="cards"></div>
+<p class="note" id="foot"></p>
+</div>
+<div id="status" role="status" hidden></div>
+<script>
+const HUB={q:"青草巷 西昌街224巷, 萬華區, 台北市"};
+const UI={
+zh:{title:"艋舺青草巷散步地圖",lead:"從龍山寺旁的藥草香出發，六個景點都在步行範圍內。",note:"距離與方位以青草巷為起點，為直線距離；步行時間為估計值，實際路線以地圖為準。",map:"指南針",sensor:"啟用手機指南針",sensorOff:"停止感應",turn:"手動旋轉指南針",face:"面向",ahead:"前方",none:"此方向沒有景點",hint:"站在青草巷、手機平放，盤面上的景點就會對準實際方向。感應器可能受金屬或電子設備干擾。",waiting:"正在讀取方向…",nosensor:"這裡無法讀取方向感應器。請用手機的 Chrome 或 Safari 開啟，或拖動下方滑桿旋轉。",story:"景點故事",play:"▶ 語音導覽",stop:"■ 停止",go:"Google 地圖：走到青草巷",open:"查看青草巷位置",m:"公尺",walk:n=>`步行約 ${n} 分`,from:"青草巷",north:"北",foot:"資料整理於 2026 年 12 月。開放時間可能因節日或活動調整，出發前請查詢各場館公告。語音由您裝置的內建語音朗讀。",novoice:"此裝置沒有中文語音。請在系統的文字轉語音設定中下載。",nosupport:"此瀏覽器不支援語音朗讀，請改用 Chrome 或 Safari 開啟。",fail:"無法播放語音，請改用 Chrome 或 Safari 開啟。"},
+en:{title:"Bangka Herb Lane Walking Guide",lead:"Start from the scent of herbs beside Longshan Temple. All six sights are within walking distance.",note:"Distances and directions are straight lines measured from Herb Lane. Walking times are estimates; follow the map for the actual route.",map:"Compass",sensor:"Use phone compass",sensorOff:"Stop sensor",turn:"Turn the compass by hand",face:"Facing",ahead:"Ahead",none:"no sight this way",hint:"Stand at Herb Lane and hold the phone flat, and the sights on the dial line up with their real directions. Metal and electronics can disturb the sensor.",waiting:"Reading direction…",nosensor:"The direction sensor isn't available here. Open the page in Chrome or Safari on a phone, or use the slider below.",story:"The stories",play:"▶ Audio guide",stop:"■ Stop",go:"Google Maps: walk to Herb Lane",open:"Show Herb Lane on the map",m:"m",walk:n=>`about ${n} min walk`,from:"Herb Lane",north:"N",foot:"Compiled December 2026. Opening hours can change for holidays and events, so check before you go. Audio uses your device's built-in voice.",novoice:"This device has no English voice. Add one in your text-to-speech settings.",nosupport:"This browser can't read aloud. Open the page in Chrome or Safari.",fail:"Audio couldn't play. Try opening the page in Chrome or Safari."},
+vi:{title:"Dạo quanh Ngõ Thảo Dược Bangka",lead:"Bắt đầu từ hương thảo dược bên cạnh chùa Long Sơn. Cả sáu điểm tham quan đều có thể đi bộ tới.",note:"Khoảng cách và phương hướng tính theo đường thẳng từ Ngõ Thảo Dược. Thời gian đi bộ là ước tính; hãy theo bản đồ để biết đường đi thực tế.",map:"La bàn",sensor:"Bật la bàn điện thoại",sensorOff:"Tắt cảm biến",turn:"Xoay la bàn bằng tay",face:"Hướng",ahead:"Phía trước",none:"không có điểm đến",hint:"Đứng tại Ngõ Thảo Dược và giữ điện thoại nằm ngang, các điểm trên mặt la bàn sẽ chỉ đúng hướng thực tế. Kim loại và thiết bị điện tử có thể gây nhiễu.",waiting:"Đang đọc hướng…",nosensor:"Không đọc được cảm biến hướng tại đây. Hãy mở trang bằng Chrome hoặc Safari trên điện thoại, hoặc dùng thanh trượt bên dưới.",story:"Câu chuyện các điểm đến",play:"▶ Nghe thuyết minh",stop:"■ Dừng",go:"Google Maps: đi bộ đến Ngõ Thảo Dược",open:"Xem vị trí Ngõ Thảo Dược",m:"m",walk:n=>`đi bộ khoảng ${n} phút`,from:"Ngõ Thảo Dược",north:"B",foot:"Tổng hợp tháng 12/2026. Giờ mở cửa có thể thay đổi vào ngày lễ hoặc khi có sự kiện, hãy kiểm tra trước khi đi. Thuyết minh dùng giọng đọc có sẵn trên thiết bị.",novoice:"Thiết bị chưa có giọng đọc tiếng Việt. Hãy tải thêm trong phần cài đặt chuyển văn bản thành giọng nói.",nosupport:"Trình duyệt này không hỗ trợ đọc thành tiếng. Hãy mở bằng Chrome hoặc Safari.",fail:"Không phát được âm thanh. Hãy thử mở bằng Chrome hoặc Safari."}};
+
+const HUBTEXT={
+zh:["青草巷（西昌街224巷）","清末時，身體不適的居民常到龍山寺求藥籤，再向寺旁的青草攤抓藥。攤販日漸聚集，戰後西昌街拓寬，便集中到224巷，人稱「救命街」。後來政府禁止寺廟開藥籤，巷裡的店家仍守著祖傳的藥草知識。走進巷子，先聞到滿架鮮草的清香，再喝一杯透心涼的青草茶。"],
+en:["Herb Lane (Lane 224, Xichang Street)","In the late Qing era, people who felt unwell drew a medicine slip at Longshan Temple, then bought the herbs from vendors beside it. The vendors gradually gathered, and after the war, when Xichang Street was widened, they settled in Lane 224. It became known as the Lifesaving Street. Temple prescriptions were later banned, yet the shops still keep their family knowledge of herbs. Smell the fresh leaves, then try a cold cup of herbal tea."],
+vi:["Ngõ Thảo Dược (ngõ 224 phố Xichang)","Cuối thời nhà Thanh, người bị bệnh thường đến chùa Long Sơn xin quẻ thuốc, rồi mua thảo dược ở các gánh hàng cạnh chùa. Người bán dần tụ họp, và sau chiến tranh, khi phố Xichang được mở rộng, họ chuyển vào ngõ 224. Nơi đây được gọi là Phố Cứu Mạng. Về sau chùa bị cấm cho quẻ thuốc, nhưng các tiệm vẫn giữ kiến thức thảo dược gia truyền. Hãy ngửi mùi lá tươi rồi thử một ly trà thảo mộc mát lạnh."]};
+
+// d: metres, b: bearing from Herb Lane
+const SPOTS=[
+{d:70,b:310,w:1,q:"艋舺龍山寺",pid:"ChIJCd7n16ipQjQRihzEWF4z6Pg",
+dir:{zh:"西北",en:"northwest",vi:"Tây Bắc"},
+zh:["艋舺龍山寺","建於1738年，由福建泉州三邑移民興建，主祀觀世音菩薩。相傳二戰末期的空襲炸毀了正殿，觀音像卻安然端坐，讓信眾更加敬畏。青草巷的故事，正是從這裡的藥籤開始。"],
+en:["Longshan Temple","Built in 1738 by immigrants from three counties of Quanzhou, Fujian, it is dedicated to Guanyin. It is said that an air raid near the end of the Second World War destroyed the main hall, yet the statue of Guanyin sat unharmed. Herb Lane's story began with the medicine slips drawn here."],
+vi:["Chùa Long Sơn","Được người di cư từ ba huyện của Tuyền Châu, Phúc Kiến xây năm 1738, chùa thờ Quan Âm. Tương truyền cuối Thế chiến thứ hai, bom đã phá hủy chính điện nhưng tượng Quan Âm vẫn nguyên vẹn. Câu chuyện Ngõ Thảo Dược bắt đầu từ những quẻ thuốc xin tại đây."]},
+{d:180,b:92,w:3,q:"剝皮寮歷史街區",pid:"ChIJ3bYX0KipQjQR6Q_UrbthM_8",
+dir:{zh:"東",en:"east",vi:"Đông"},
+zh:["剝皮寮歷史街區","紅磚拱廊與清代街屋，加上日治時期的立面，讓這條老街像一本攤開的建築史。它曾面臨拆除，居民爭取後保存下來，成為展覽與教育空間，電影《艋舺》也在此取景。週一休館。"],
+en:["Bopiliao Historic Block","Red-brick arcades, Qing-era shophouses and facades from the Japanese period make this street an open book of architecture. Once threatened with demolition, it was saved after residents pushed back and now hosts exhibitions. The film Monga was shot here. Closed Mondays."],
+vi:["Phố cổ Bopiliao","Hành lang gạch đỏ, nhà phố thời Thanh và mặt tiền thời Nhật khiến con phố như một cuốn sử kiến trúc. Từng đứng trước nguy cơ bị phá, phố được giữ lại nhờ người dân đấu tranh và nay là nơi triển lãm. Phim Monga đã quay tại đây. Đóng cửa thứ Hai."]},
+{d:200,b:129,w:3,q:"新富町文化市場",pid:"ChIJAUI-sqipQjQRIHVEEGmaZRw",
+dir:{zh:"東南",en:"southeast",vi:"Đông Nam"},
+zh:["新富町文化市場","前身是1935年的「新富町食料品小賣市場」，U字形建築圍著中庭，採光通風在當時很講究。2006年列為市定古蹟，2017年以文化市場之名重新開放。開放時間為週二至週日10點到18點。"],
+en:["U-mkt, Xinfu Cultural Market","It opened in 1935 as a Japanese-era food market. The U-shaped building wraps around a courtyard that brings in light and air. Listed as a city monument in 2006, it reopened in 2017 as a cultural space. Open Tuesday to Sunday, 10 am to 6 pm."],
+vi:["Chợ văn hóa Xinfu (U-mkt)","Tiền thân là chợ thực phẩm xây năm 1935 thời Nhật. Tòa nhà hình chữ U bao quanh sân trong để lấy sáng và gió. Được công nhận là di tích thành phố năm 2006 và mở lại năm 2017 thành không gian văn hóa. Mở từ thứ Ba đến Chủ nhật, 10 đến 18 giờ."]},
+{d:270,b:314,w:5,q:"華西街觀光夜市",pid:"ChIJa_nIQKmpQjQROfvCKC0Y7mo",
+dir:{zh:"西北",en:"northwest",vi:"Tây Bắc"},
+zh:["華西街觀光夜市","1987年改建為觀光夜市，傳統牌樓與宮燈是它的招牌。早年以蛇店聞名，外國人稱它「蛇街」；隨著時代改變，蛇肉生意已大幅式微，如今可以來這裡找台式小吃。多在傍晚後熱鬧。"],
+en:["Huaxi Street Night Market","Remodelled as a tourist night market in 1987, it is known for its traditional gateway and lanterns. Its snake shops once earned it the name Snake Alley. That trade has largely faded, and today people come for Taiwanese snacks. It is liveliest from late afternoon."],
+vi:["Chợ đêm phố Huaxi","Được cải tạo thành chợ đêm du lịch năm 1987, nổi bật với cổng chào truyền thống và đèn lồng. Xưa các tiệm rắn khiến nơi đây có tên Ngõ Rắn. Nghề này nay đã mai một, du khách đến để ăn món vặt Đài Loan. Đông vui nhất từ chiều tối."]},
+{d:350,b:346,w:6,q:"艋舺青山宮",pid:"ChIJCbwCtKmpQjQRoCyO9G35UxQ",
+dir:{zh:"北",en:"north",vi:"Bắc"},
+zh:["艋舺青山宮","1854年艋舺爆發瘟疫，惠安移民迎來家鄉的青山王。傳說神轎行至現址附近忽然變得沉重，眾人認為神明選定此地，便在1856年建廟。每年農曆十月的青山王祭是艋舺大事。"],
+en:["Qingshan Temple","When plague struck Bangka in 1854, immigrants from Hui'an brought over their hometown god, the King of Qingshan. Legend says his palanquin suddenly grew heavy here, a sign that he had chosen the spot, and the temple was built in 1856. His festival in the tenth lunar month is a major local event."],
+vi:["Đền Thanh Sơn","Năm 1854 dịch bệnh bùng phát ở Bangka, người di cư từ Huệ An rước Thanh Sơn Vương từ quê sang. Tương truyền đến đây kiệu thần bỗng nặng trĩu, báo rằng ngài đã chọn nơi này, và đền được xây năm 1856. Lễ hội vào tháng Mười âm lịch là sự kiện lớn của khu phố."]},
+{d:430,b:31,w:7,q:"艋舺清水巖祖師廟",pid:"ChIJuzfgB6ipQjQR9JnW-Elb070",
+dir:{zh:"東北",en:"northeast",vi:"Đông Bắc"},
+zh:["艋舺清水巖祖師廟","泉州安溪移民於1787年開始建廟，供奉清水祖師。1853年的械鬥中廟宇被毀，1867年重建。民間相傳祖師神像的鼻子會在災難前掉落示警，因此又稱「落鼻祖師」。"],
+en:["Qingshui Temple","Immigrants from Anxi began building it in 1787 to honour the Divine Ancestor Qingshui. It was destroyed in communal fighting in 1853 and rebuilt in 1867. Folklore says the statue's nose drops off to warn of disaster, which gave him the nickname Nose-Dropping Ancestor."],
+vi:["Miếu Thanh Thủy Tổ Sư","Người di cư từ An Khê khởi công năm 1787 để thờ Thanh Thủy Tổ Sư. Miếu bị phá trong cuộc xung đột giữa các nhóm cư dân năm 1853 và được dựng lại năm 1867. Dân gian truyền rằng mũi tượng rơi ra để báo trước tai họa, nên ngài còn được gọi là Tổ Sư Rụng Mũi."]}];
+
+let lang="zh",playing=null,run=0;
+try{lang=localStorage.getItem("lang")||"zh"}catch(e){}
+if(!UI[lang])lang="zh";
+const $=id=>document.getElementById(id);
+const directions=s=>"https://www.google.com/maps/dir/?"+new URLSearchParams({api:"1",origin:s.q,origin_place_id:s.pid,destination:HUB.q,travelmode:"walking"});
+const hubUrl="https://www.google.com/maps/search/?"+new URLSearchParams({api:"1",query:HUB.q});
+const link=(href,t)=>`<a class="btn solid" target="_blank" rel="noopener" href="${href.replace(/&/g,"&amp;")}">${t}</a>`;
+
+function render(){
+ const u=UI[lang];
+ document.documentElement.lang={zh:"zh-Hant",en:"en",vi:"vi"}[lang];
+ document.querySelectorAll("[data-l]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===lang));
+ $("title").textContent=u.title;$("lead").textContent=u.lead;$("distnote").textContent=u.note;
+ $("h-map").textContent=u.map;$("h-story").textContent=u.story;$("foot").textContent=u.foot;
+ $("index").innerHTML=SPOTS.map((s,i)=>`<li><a href="#s${i}" data-go="s${i}"><span class="n">${i+1}</span><b>${s[lang][0]}</b><span class="dist">${s.dir[lang]} ${s.d} ${u.m}<small>${u.walk(s.w)}</small></span></a></li>`).join("");
+ $("hub").innerHTML=`<article class="hub"><h3>${HUBTEXT[lang][0]}</h3><p>${HUBTEXT[lang][1]}</p><div class="actions"><button data-play="hub">${u.play}</button>${link(hubUrl,u.open)}</div></article>`;
+ $("cards").innerHTML=SPOTS.map((s,i)=>`<article id="s${i}"><h3><span class="n">${i+1}</span>${s[lang][0]}</h3><div class="meta">${u.from} → ${s.dir[lang]} · ${s.d} ${u.m} · ${u.walk(s.w)}</div><p>${s[lang][1]}</p><div class="actions"><button data-play="${i}">${u.play}</button>${link(directions(s),u.go)}</div></article>`).join("");
+ drawCompass();
+}
+
+const POINTS={zh:["北","東北","東","東南","南","西南","西","西北"],en:["N","NE","E","SE","S","SW","W","NW"],vi:["B","ĐB","Đ","ĐN","N","TN","T","TB"]};
+let heading=0,live=false,got=false,wait,perms=null,permState=null;
+function drawCompass(){
+ const u=UI[lang];
+ const xy=(b,r)=>[+(Math.sin(b*Math.PI/180)*r).toFixed(1),+(-Math.cos(b*Math.PI/180)*r).toFixed(1)];
+ // upright: counter-rotated as the dial turns
+ const up=(x,y,inner)=>`<g class="up" data-x="${x}" data-y="${y}" transform="translate(${x} ${y})">${inner}</g>`;
+ let g=`<circle r="192" fill="var(--amber)"/><circle r="182" fill="var(--card)" stroke="var(--brick)" stroke-width="3"/><g id="dial">`;
+ for(let d=0;d<360;d+=5){const[x1,y1]=xy(d,180),[x2,y2]=xy(d,d%45?(d%15?175:171):166);g+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--muted)" stroke-width="${d%45?1:2.5}"/>`}
+ g+=`<path d="M0-135L15 0H-15Z" fill="var(--brick)"/><path d="M0 135L15 0H-15Z" fill="var(--line)"/>`;
+ POINTS[lang].forEach((t,i)=>{const[x,y]=xy(i*45,153);g+=up(x,y,`<text dy=".35em" text-anchor="middle" font-size="${i%2?12:21}" font-weight="700" fill="${i?"var(--fg)":"var(--brick)"}">${t}</text>`)});
+ SPOTS.forEach((s,i)=>{const[x,y]=xy(s.b,s.d*.32);g+=`<a href="#s${i}" data-go="s${i}" aria-label="${s[lang][0]}">${up(x,y,`<circle r="12" fill="var(--amber)" stroke="var(--fg)"/><text dy=".35em" text-anchor="middle" font-size="13" font-weight="700" fill="#2a1008">${i+1}</text>`)}</a>`});
+ g+=`</g><circle r="8" fill="var(--fg)" stroke="var(--card)" stroke-width="3"/><path d="M0-178L-11-209H11Z" fill="var(--brick)" stroke="var(--card)" stroke-width="2"/>`;
+ $("compass").innerHTML=g;$("compass").setAttribute("aria-label",u.map);
+ $("turnlabel").textContent=u.turn;$("compassnote").textContent=u.hint;$("sensor").textContent=live?u.sensorOff:u.sensor;
+ turnTo(heading);
+}
+function turnTo(h){
+ heading=(h%360+360)%360;
+ const u=UI[lang],dial=$("dial");if(!dial)return;
+ dial.setAttribute("transform",`rotate(${-heading})`);
+ dial.querySelectorAll(".up").forEach(n=>n.setAttribute("transform",`translate(${n.dataset.x} ${n.dataset.y}) rotate(${heading})`));
+ $("turn").value=Math.round(heading)%360;
+ const off=s=>Math.abs((s.b-heading+540)%360-180);
+ const near=SPOTS.map((s,i)=>({s,i})).filter(o=>off(o.s)<=20).sort((a,b)=>off(a.s)-off(b.s))[0];
+ $("facing").textContent=`${u.face} ${POINTS[lang][Math.round(heading/45)%8]} ${Math.round(heading)%360}°\n${u.ahead}: ${near?`${near.i+1}. ${near.s[lang][0]} · ${near.s.d} ${u.m}`:u.none}`;
+}
+function onTilt(e){
+ let h=null;
+ if(typeof e.webkitCompassHeading==="number")h=e.webkitCompassHeading;
+ else if(e.absolute&&e.alpha!==null)h=360-e.alpha;
+ if(h===null)return;
+ if(!got)$("status").hidden=true;
+ got=true;clearTimeout(wait);
+ h+=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+ // ease along the shortest way round
+ turnTo(heading+((h-heading+540)%360-180)*.3);
+}
+const EVENTS=["deviceorientationabsolute","deviceorientation"];
+function sensorStop(){live=false;clearTimeout(wait);EVENTS.forEach(n=>removeEventListener(n,onTilt));$("sensor").textContent=UI[lang].sensor}
+function noSensor(){sensorStop();say(UI[lang].nosensor)}
+function listen(){
+ live=true;got=false;$("sensor").textContent=UI[lang].sensorOff;say(UI[lang].waiting);
+ EVENTS.forEach(n=>addEventListener(n,onTilt));
+ wait=setTimeout(()=>{if(!got)noSensor()},1500);
+}
+async function startSensor(){
+ if(live)return sensorStop();
+ if(permState==="unavailable"||!window.DeviceOrientationEvent)return say(UI[lang].nosensor);
+ try{
+  // inside claude.ai the viewer grants motion first; allowing reloads the page
+  if(perms&&permState!=="granted"){const r=await perms.request(["motion"]);permState=r.motion||"unavailable";if(permState!=="granted")return noSensor()}
+  // iOS: must run directly from the tap
+  if(DeviceOrientationEvent.requestPermission&&await DeviceOrientationEvent.requestPermission()!=="granted")return noSensor();
+  listen();
+ }catch(e){noSensor()}
+}
+$("sensor").addEventListener("click",startSensor);
+$("turn").addEventListener("input",e=>{if(live)sensorStop();turnTo(+e.target.value)});
+(async()=>{try{perms=await window.claude?.use("permissions")||null;if(perms)permState=await perms.state("motion")}catch(e){}})();
+
+let timer;
+function say(msg){const s=$("status");s.textContent=msg;s.hidden=false;clearTimeout(timer);timer=setTimeout(()=>s.hidden=true,6000)}
+function stop(){run++;if(window.speechSynthesis)speechSynthesis.cancel();if(playing){playing.textContent=UI[lang].play;playing.setAttribute("aria-pressed","false");playing=null}}
+function play(btn){
+ const same=playing===btn;stop();if(same)return;
+ const u=UI[lang];
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return say(u.nosupport);
+ const code={zh:"zh-TW",en:"en-US",vi:"vi-VN"}[lang];
+ const voices=speechSynthesis.getVoices(),norm=v=>v.lang.replace("_","-").toLowerCase();
+ // zh: avoid Cantonese voices
+ const voice=voices.find(v=>norm(v)===code.toLowerCase())||voices.find(v=>lang==="zh"?/^(zh-cn|cmn)/.test(norm(v)):norm(v).startsWith(lang));
+ if(voices.length&&!voice)return say(u.novoice);
+ const t=btn.dataset.play==="hub"?HUBTEXT[lang]:SPOTS[btn.dataset.play][lang];
+ // short chunks: some browsers cut off long utterances
+ const parts=[t[0],...t[1].match(/[^。.!?！？]+[。.!?！？]*/g)];
+ const mine=++run;playing=btn;btn.textContent=u.stop;btn.setAttribute("aria-pressed","true");
+ parts.forEach((p,i)=>{const s=new SpeechSynthesisUtterance(p);s.lang=code;if(voice)s.voice=voice;s.rate=.95;
+  s.onerror=e=>{if(mine===run&&e.error!=="interrupted"&&e.error!=="canceled"){stop();say(u.fail)}};
+  if(i===parts.length-1)s.onend=()=>{if(mine===run)stop()};
+  speechSynthesis.speak(s)});
+}
+document.addEventListener("click",e=>{
+ const l=e.target.closest("[data-l]"),p=e.target.closest("[data-play]"),go=e.target.closest("[data-go]");
+ if(l){stop();lang=l.dataset.l;try{localStorage.setItem("lang",lang)}catch(x){}render()}
+ else if(p)play(p);
+ else if(go){e.preventDefault();$(go.dataset.go).scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})}
+});
+if(window.speechSynthesis)speechSynthesis.getVoices();
+addEventListener("pagehide",stop);
+render();
+</script>
